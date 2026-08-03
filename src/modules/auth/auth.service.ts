@@ -226,6 +226,12 @@ export class AuthService {
       throw new UnauthorizedException('No OpsPilot account found for this email. Please register first.');
     }
 
+    // Mark email as verified if they successfully authenticated via Firebase/Google
+    if (!user.emailVerified) {
+      await this.userRepository.update(user.id, { emailVerified: true });
+      user.emailVerified = true;
+    }
+
     const memberships = await this.organizationMemberRepository.find({
       where: { userId: user.id },
       relations: ['organization'],
@@ -283,6 +289,7 @@ export class AuthService {
         email,
         name: dto.name || decoded.name || email.split('@')[0],
         passwordHash: '', // Firebase manages auth, no local password needed
+        emailVerified: true, // Google already verified the email
       });
       const savedUser = await manager.save(user);
 
