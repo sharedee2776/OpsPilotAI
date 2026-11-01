@@ -2,7 +2,7 @@
   "name": "opspilot-ai",
   "version": "0.1.0",
   "description": "AI Alert Intelligence + Auto-Remediation Platform",
-  "author": "OpsPilot Team",
+  "author": "Adedamola Dauda",
   "private": true,
   "license": "MIT",
   "engines": {

@@ -1,306 +1,94 @@
-# OpsPilot AI 🤖
+# OpsPilot AI
 
-**AI Alert Intelligence + Auto-Remediation Platform**
+Turns noisy monitoring alerts into a single incident, with an AI-written summary, a likely root cause and suggested fixes that a person approves before anything runs.
 
-Reduce alert noise by 80-90% through intelligent deduplication, grouping, and AI-powered root cause analysis.
+**Who it's for:** on-call engineers and small DevOps teams who get the same alert dozens of times and spend the first half of an incident working out what is actually wrong.
 
-## 📋 Quick Links
+**Status:** personal project. The alert pipeline, AI analysis, approvals and dashboard are built. See [ROADMAP.md](./ROADMAP.md) for the work ahead.
 
-- **Phase**: MVP (Week 1-3)
-- **Status**: ✅ Project structure initialized
-- **Build**: ✅ TypeScript compiles successfully
-- **Tech**: NestJS + TypeScript + PostgreSQL + Redis + OpenAI
+## What it does
 
----
+1. **Ingests alerts** through the REST API or from Datadog and CloudWatch webhooks.
+2. **Deduplicates** repeats within a time window, using Redis and PostgreSQL.
+3. **Groups** related alerts into incidents.
+4. **Analyses** each incident with the OpenAI API to produce a summary, root cause and fix suggestions.
+5. **Asks a person** to approve or reject each suggested action. Nothing runs without approval.
+6. **Reports** through a React dashboard, metrics and Slack notifications.
 
-## 🚀 Quick Start
+Accounts belong to organisations, and data is scoped per organisation. Every route requires a JWT unless it is explicitly marked public.
 
-### Prerequisites
-- Node.js 20+
-- PostgreSQL 15+ (optional - use Docker)
-- Redis 7+ (optional - use Docker)
+> **Approved actions run as shell commands on the server.** The commands come from an LLM, so review each one before approving it, and only run this in an environment where that is acceptable.
 
-### Installation
+## Built with
+
+- **Backend:** NestJS, TypeScript, TypeORM, BullMQ
+- **Data:** PostgreSQL, Redis
+- **AI:** OpenAI API
+- **Frontend:** React, Vite, Tailwind CSS
+- **Integrations:** Datadog, AWS CloudWatch, Slack, Firebase Auth (optional)
+- **Delivery:** Docker, GitHub Actions, Railway, Vercel
+
+## Run it locally
+
+You need Node.js 22 and Docker.
 
 ```bash
-# 1. Install dependencies
 npm install
-
-# 2. Setup environment
-cp .env.example .env
-# Edit .env with your credentials
-
-# 3. Build project
+cp .env.example .env        # set JWT_SECRET and OPENAI_API_KEY
+docker compose up -d postgres redis
 npm run build
-
-# 4. Start development server
-npm run start:dev
+npm run start:dev           # http://localhost:3000
 ```
 
-Server will run on `http://localhost:3000`
+Migrations run on startup unless `RUN_MIGRATIONS=false`.
 
----
-
-## 🐳 Docker Setup (Recommended for Development)
+Dashboard, in a second terminal:
 
 ```bash
-# Start all services (PostgreSQL + Redis + App)
-docker-compose up -d
-
-# View logs
-docker-compose logs -f app
-
-# Stop services
-docker-compose down
+cd frontend
+npm install
+npm run dev
 ```
 
----
-
-## 📂 Project Structure
-
-```
-opspilot-ai/
-├── src/
-│   ├── main.ts              # Entry point
-│   ├── app.module.ts        # Root NestJS module
-│   ├── modules/             # Feature modules (Phase 2+)
-│   │   ├── alerts/
-│   │   ├── incidents/
-│   │   ├── slack/
-│   │   └── ai/
-│   ├── core/                # Core utilities
-│   │   ├── database/
-│   │   ├── queue/
-│   │   └── config/
-│   └── common/              # Shared
-│       ├── entities/
-│       ├── dto/
-│       └── decorators/
-├── database/
-│   └── migrations/          # TypeORM migrations
-├── docker-compose.yml       # Local development stack
-├── Dockerfile               # Production image
-├── tsconfig.json            # TypeScript config
-├── package.json
-└── README.md
-```
-
----
-
-## 📖 Architecture Overview
-
-### Phase 1: MVP (Weeks 1-3) ✅ In Progress
-**Goal:** Prove alert noise reduction works
-
-**Components:**
-- ✅ Project structure & build setup
-- ⏳ Slack alert ingestion
-- ⏳ Alert deduplication (rule-based)
-- ⏳ Incident grouping
-- ⏳ AI summarization
-
-**Deliverable:** Slack bot turns 50 alerts → 1 summarized incident
-
-### Phase 2: Intelligence (Weeks 4-6) 📋 Planned
-- Root cause analysis
-- Fix suggestions
-- Risk assessment
-- Learning feedback loop
-
-### Phase 3: Action (Weeks 7-9) 🔮 Planned
-- Safe auto-execution
-- Kubernetes/AWS integration
-- Rollback capability
-
-### Phase 4: Market (Weeks 10-12) 🚀 Planned
-- Multi-team support
-- Datadog/CloudWatch integration
-- First paying customers
-
----
-
-## 🛠️ Development Commands
+### Send a test alert
 
 ```bash
-# Development
-npm run start:dev          # Watch mode with hot reload
-npm run build              # Compile TypeScript
-npm run start              # Run production build
-npm run start:prod         # Run compiled code
+TOKEN=$(curl -s -X POST http://localhost:3000/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Demo User","email":"demo@example.com","password":"change-me-123","organizationName":"Demo Org"}' \
+  | node -pe 'JSON.parse(require("fs").readFileSync(0)).accessToken')
 
-# Quality
-npm run lint               # ESLint check & fix
-npm run format             # Prettier format
-
-# Testing
-npm run test              # Run unit tests
-npm run test:watch        # Watch mode
-npm run test:cov          # Coverage report
-
-# Database
-npm run migration:generate # Create migration
-npm run migration:run      # Apply migrations
-npm run migration:revert   # Rollback migration
+curl -X POST http://localhost:3000/alerts \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"[API_SERVICE] High latency detected","service":"api_service","severity":"high"}'
 ```
 
----
+`scripts/send_test_alerts.sh` sends a batch so you can watch deduplication and grouping work.
 
-## 🔑 Environment Variables
-
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `NODE_ENV` | Yes | `development` or `production` |
-| `APP_PORT` | Yes | Port to run app (default: 3000) |
-| `DB_HOST` | Yes | PostgreSQL host |
-| `DB_USERNAME` | Yes | Database user |
-| `DB_PASSWORD` | Yes | Database password |
-| `REDIS_HOST` | Yes | Redis host |
-| `SLACK_BOT_TOKEN` | Yes (Phase 1+) | Slack bot token |
-| `SLACK_SIGNING_SECRET` | Yes (Phase 1+) | Slack webhook secret |
-| `OPENAI_API_KEY` | Yes (Phase 1+) | OpenAI API key |
-
----
-
-## 📊 Key Metrics (North Star)
-
-| Metric | Phase 1 Target | Phase 2 Target | Phase 3+ Target |
-|--------|---|---|---|
-| Alerts → Incidents | 50:1 | 100:1 | 150:1+ |
-| Time to Resolution | 30 min | 10 min | <5 min |
-| False Positive Rate | <20% | <10% | <5% |
-| LLM Cost/Incident | <$1.00 | <$0.50 | <$0.25 |
-
----
-
-## 🚀 Deployment
-
-### Railway (Recommended)
-
-1. Create a Railway project and connect your GitHub repository (or deploy from a container image).
-2. Add PostgreSQL and Redis plugins inside the Railway project.
-3. In Railway project settings, add the environment variables listed above (`OPENAI_API_KEY`, `SLACK_BOT_TOKEN`, etc.).
-4. Enable automatic deploys from the `main` branch (recommended) or deploy manually from the Railway dashboard.
-
-Quick Railway CLI steps (optional):
+## Test
 
 ```bash
-# Install Railway CLI
-npm i -g @railway/cli
-
-# Login using an API token (create one in Railway and set it as RAILWAY_TOKEN)
-railway login --apiKey $RAILWAY_TOKEN
-
-# Deploy (from repo root)
-railway up
+npm test
+npm run lint
 ```
 
-CI/CD notes:
+## Configuration
 
-- We include a GitHub Actions CI workflow that runs build, lint, and tests on PRs and pushes (`.github/workflows/ci.yml`).
-- A CD workflow (`.github/workflows/cd.yml`) builds a Docker image and pushes it to GitHub Container Registry (GHCR). You can connect Railway to deploy directly from the repository or from the container image pushed to GHCR.
+`.env.example` lists every setting with a comment. Slack and Firebase are optional, and the app starts without them.
 
-### Render
+## Deploy
 
-1. Create web service from GitHub
-2. Add PostgreSQL + Redis add-ons  
-3. Set environment variables
-4. Deploy
-
-### Docker
+See [RAILWAY_SETUP.md](./RAILWAY_SETUP.md) for Railway, or build the image directly:
 
 ```bash
 docker build -f docker/Dockerfile -t opspilot .
-docker run -p 3000:3000 opspilot
 ```
 
----
+## Contributing
 
-## 🔍 Testing Locally
+See [CONTRIBUTING.md](./CONTRIBUTING.md).
 
-### Test Alert Ingestion
+## License
 
-```bash
-# Start the server
-npm run start:dev
-
-# In another terminal, send a test alert
-curl -X POST http://localhost:3000/alerts \
-  -H "Content-Type: application/json" \
-  -d '{
-    "title": "[API_SERVICE] High latency detected",
-    "service": "api_service",
-    "severity": "high"
-  }'
-```
-
----
-
-## 📚 Documentation
-
-- [API Endpoints](./docs/api.md) - Coming in Phase 2
-- [Database Schema](./docs/schema.md) - Coming in Phase 2
-- [Slack Integration](./docs/slack.md) - Coming in Phase 1
-- [AI Prompts](./docs/prompts.md) - Coming in Phase 1
-
----
-
-## 🐛 Troubleshooting
-
-### Build Fails
-```bash
-# Clear cache and rebuild
-rm -rf dist node_modules
-npm install
-npm run build
-```
-
-### Port Already in Use
-```bash
-# Use different port
-APP_PORT=3001 npm run start:dev
-```
-
-### Database Connection Error
-```bash
-# Verify PostgreSQL is running
-docker-compose ps
-docker-compose logs postgres
-```
-
----
-
-## 📝 Contributing
-
-1. Create feature branch: `git checkout -b feature/your-feature`
-2. Make changes in `src/modules/`
-3. Run lint & tests: `npm run lint && npm run test`
-4. Commit: `git commit -m "feat: description"`
-5. Push & create PR
-
----
-
-## 📞 Support
-
-- **Issues**: GitHub Issues
-- **Questions**: Create a Discussion
-- **Email**: team@opspilot.ai
-
----
-
-## 📄 License
-
-MIT
-
----
-
-## 🎯 Next Steps
-
-- [ ] Setup Slack app & get bot token
-- [ ] Configure OpenAI API key
-- [ ] Run `npm run start:dev` locally
-- [ ] Test alert ingestion endpoint
-- [ ] Deploy to Railway/Render
-- [ ] Build Phase 2: Root cause analysis
-
-**Start date**: May 25, 2026
-**Target MVP completion**: June 15, 2026
+[MIT](./LICENSE)
